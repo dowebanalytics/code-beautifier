@@ -1,0 +1,28 @@
+{
+  "name": "code-beautifier",
+  "version": "1.0.0",
+  "description": "Code Beautifier — DO Web Analytics",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --mac --dir"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.dowebanalytics.codebeautifier",
+    "productName": "Code Beautifier",
+    "files": [
+      "index.html",
+      "main.js"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  }
+}

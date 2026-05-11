@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code Beautifier — DO Web Analytics</title>
+
+  <!-- Prettier standalone -->
+  <script src="https://unpkg.com/prettier@3.5.3/standalone.js"></script>
+  <script src="https://unpkg.com/prettier@3.5.3/plugins/babel.js"></script>
+  <script src="https://unpkg.com/prettier@3.5.3/plugins/estree.js"></script>
+  <script src="https://unpkg.com/prettier@3.5.3/plugins/html.js"></script>
+  <script src="https://unpkg.com/prettier@3.5.3/plugins/postcss.js"></script>
+  <script src="https://unpkg.com/prettier@3.5.3/plugins/typescript.js"></script>
+  <script src="https://unpkg.com/prettier@3.5.3/plugins/markdown.js"></script>
+
+  <!-- sql-formatter -->
+  <script src="https://unpkg.com/sql-formatter@15.5.2/dist/sql-formatter.min.js"></script>
+
+  <!-- js-beautify (PHP, extra HTML fallback) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-html.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-beautify/1.15.1/beautify-css.min.js"></script>
+
+  <!-- highlight.js (syntax coloring) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2e3147;
+      --accent: #4f6ef7;
+      --accent-hover: #6b85ff;
+      --text: #e2e4f0;
+      --text-muted: #6b7280;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --radius: 8px;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px 12px 80px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+      -webkit-app-region: drag;
+    }
+    header button, header select, header input, header label {
+      -webkit-app-region: no-drag;
+    }
+    .logo {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      color: var(--text);
+    }
+    .logo span { color: var(--accent); }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Language badge + select */
+    .lang-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lang-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    .lang-dot.auto { background: var(--success); }
+    .lang-dot.manual { background: var(--warning); }
+
+    select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 5px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    select:focus { border-color: var(--accent); }
+
+    /* Buttons */
+    button {
+      border: none;
+      border-radius: var(--radius);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.4; cursor: default; }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { color: var(--text); border-color: var(--text-muted); }
+
+    .btn-copy {
+      background: var(--surface);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+    .btn-copy:hover { color: var(--text); }
+    .btn-copy.copied { color: var(--success); border-color: var(--success); }
+
+    /* ── Main layout ── */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-right: 1px solid var(--border);
+    }
+    .pane:last-child { border-right: none; }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 38px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .pane-header .hint {
+      font-size: 11px;
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    /* Input textarea */
+    #input {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      background: var(--bg);
+      color: var(--text);
+      border: none;
+      outline: none;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 16px;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+    }
+    #input::placeholder { color: var(--text-muted); }
+    #input:focus { background: #0d1020; }
+
+    /* Output */
+    #output-wrapper {
+      flex: 1;
+      overflow: auto;
+      position: relative;
+      background: var(--bg);
+    }
+
+    #output {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      background: transparent !important;
+      min-height: 100%;
+    }
+    #output code {
+      background: transparent !important;
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    /* Empty state output */
+    .empty-output {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 8px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+    .empty-output svg { opacity: 0.3; }
+
+    /* Status bar */
+    #statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    #statusbar .status-left { display: flex; gap: 16px; }
+    #status-msg { transition: color 0.2s; }
+    #status-msg.ok { color: var(--success); }
+    #status-msg.err { color: var(--error); }
+
+    /* Error overlay */
+    #error-banner {
+      display: none;
+      background: rgba(239,68,68,0.1);
+      border-top: 1px solid rgba(239,68,68,0.3);
+      color: var(--error);
+      font-size: 12px;
+      font-family: var(--font-mono);
+      padding: 8px 16px;
+      white-space: pre-wrap;
+      max-height: 80px;
+      overflow: auto;
+      flex-shrink: 0;
+    }
+
+    /* Auto-format toggle */
+    .toggle-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle {
+      position: relative;
+      width: 32px;
+      height: 18px;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border);
+      border-radius: 18px;
+      transition: background 0.2s;
+    }
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(14px); }
+
+    @media (max-width: 768px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+      .pane { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">code<span>beautifier</span></div>
+  <div class="header-controls">
+    <div class="lang-wrapper">
+      <div class="lang-dot" id="lang-dot"></div>
+      <select id="lang-select">
+        <option value="auto">Auto-detect</option>
+        <option value="javascript">JavaScript</option>
+        <option value="typescript">TypeScript</option>
+        <option value="html">HTML</option>
+        <option value="css">CSS</option>
+        <option value="scss">SCSS</option>
+        <option value="json">JSON</option>
+        <option value="sql">SQL</option>
+        <option value="php">PHP</option>
+        <option value="python">Python</option>
+        <option value="markdown">Markdown</option>
+        <option value="xml">XML</option>
+      </select>
+    </div>
+
+    <label class="toggle-wrap">
+      <span>Auto</span>
+      <div class="toggle">
+        <input type="checkbox" id="auto-toggle" checked />
+        <div class="toggle-slider"></div>
+      </div>
+    </label>
+
+    <button class="btn-primary" id="btn-format">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="4 7 4 4 20 4"/><line x1="9" y1="4" x2="9" y2="13"/><polyline points="9 13 12 13"/><rect x="12" y="13" width="8" height="7" rx="1"/></svg>
+      Formatta
+    </button>
+
+    <button class="btn-ghost" id="btn-clear">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+      Pulisci
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- Input pane -->
+  <div class="pane">
+    <div class="pane-header">
+      <span>Input</span>
+      <span class="hint" id="input-hint">Incolla il codice qui</span>
+    </div>
+    <textarea
+      id="input"
+      spellcheck="false"
+      autocorrect="off"
+      autocapitalize="off"
+      placeholder="Incolla qui il codice da formattare...&#10;&#10;Supporta: JS · TS · HTML · CSS · SCSS · JSON · SQL · PHP · Python · Markdown · XML"
+    ></textarea>
+  </div>
+
+  <!-- Output pane -->
+  <div class="pane">
+    <div class="pane-header">
+      <span>Output</span>
+      <button class="btn-copy" id="btn-copy">Copia</button>
+    </div>
+    <div id="output-wrapper">
+      <div class="empty-output" id="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+        </svg>
+        <span>Il codice formattato apparirà qui</span>
+      </div>
+      <pre id="output" style="display:none"><code id="output-code"></code></pre>
+    </div>
+    <div id="error-banner"></div>
+  </div>
+</main>
+
+<div id="statusbar">
+  <div class="status-left">
+    <span id="status-lang">—</span>
+    <span id="status-chars">0 caratteri</span>
+  </div>
+  <span id="status-msg"></span>
+</div>
+
+<script>
+/* ── State ── */
+let detectedLang = null;
+let isManual = false;
+let formatTimer = null;
+
+/* ── DOM refs ── */
+const input        = document.getElementById('input');
+const outputPre    = document.getElementById('output');
+const outputCode   = document.getElementById('output-code');
+const emptyState   = document.getElementById('empty-state');
+const errorBanner  = document.getElementById('error-banner');
+const btnFormat    = document.getElementById('btn-format');
+const btnClear     = document.getElementById('btn-clear');
+const btnCopy      = document.getElementById('btn-copy');
+const langSelect   = document.getElementById('lang-select');
+const langDot      = document.getElementById('lang-dot');
+const autoToggle   = document.getElementById('auto-toggle');
+const statusLang   = document.getElementById('status-lang');
+const statusChars  = document.getElementById('status-chars');
+const statusMsg    = document.getElementById('status-msg');
+const inputHint    = document.getElementById('input-hint');
+
+/* ── Language detection ── */
+function detectLanguage(code) {
+  const c = code.trim();
+  if (!c) return null;
+
+  // JSON
+  if (/^[\[\{]/.test(c)) {
+    try { JSON.parse(c); return 'json'; } catch (_) {}
+  }
+
+  // Standalone <script> block — inner content is JavaScript, not HTML
+  if (/^\s*<script[\s>]/i.test(c) && new RegExp('<' + '\\/script>\\s*$', 'i').test(c)) return 'javascript';
+
+  // HTML / XML
+  if (/<!DOCTYPE\s+html/i.test(c) || /<html[\s>]/i.test(c)) return 'html';
+  if (/<\?xml/i.test(c) || (/<[a-zA-Z][^>]*>/.test(c) && /<\/[a-zA-Z]/.test(c) && !/<\?php/i.test(c))) return 'html';
+
+  // PHP
+  if (/<\?php/i.test(c) || (/\$[a-zA-Z_]/.test(c) && /function\s+\w+\s*\(/.test(c))) return 'php';
+
+  // SQL
+  const sqlKw = /\b(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|FROM|WHERE|JOIN|GROUP BY|ORDER BY|HAVING|UNION|WITH|TRUNCATE)\b/i;
+  if (sqlKw.test(c) && !/function\s*\(/.test(c)) return 'sql';
+
+  // JS / TS — must come BEFORE CSS to avoid false positives with {}-bearing code
+  const hasJsKw = /\b(const|let|var|function|async|await|import|export|require|module\.exports|return|class)\b/.test(c) || /=>/.test(c);
+  if (hasJsKw) {
+    if (/:\s*(string|number|boolean|any|void|never|unknown)\b/.test(c)
+      || /interface\s+\w+/.test(c)
+      || /type\s+\w+\s*=/.test(c)) return 'typescript';
+    return 'javascript';
+  }
+
+  // CSS / SCSS — only when no JS keywords present
+  // The part before the first { must not contain = or ( (which would suggest JS/a function call)
+  const beforeBrace = c.split('{')[0] || '';
+  if (/^\s*[\.\#\:\@\*a-zA-Z]/.test(c) && c.includes('{') && c.includes('}')
+      && !/</.test(c) && !/[=(]/.test(beforeBrace)) {
+    if (/\$[a-zA-Z_]/.test(c) || /@mixin\b/.test(c) || /@include\b/.test(c) || /&\s*[:\.\{]/.test(c)) return 'scss';
+    return 'css';
+  }
+
+  // Python
+  if (/^(import |from |def |class |if __name__|print\(|@\w+$)/m.test(c)
+    || /:\s*$/.test(c.split('\n')[0])
+    || /^\s{4}/.test(c)) return 'python';
+
+  // Markdown
+  if (/^#{1,6}\s/.test(c) || /^[-*]\s/.test(c) || /\[.*\]\(.*\)/.test(c)) return 'markdown';
+
+  return 'javascript'; // default
+}
+
+function getLangLabel(lang) {
+  const map = {
+    javascript: 'JavaScript', typescript: 'TypeScript', html: 'HTML',
+    css: 'CSS', scss: 'SCSS', json: 'JSON', sql: 'SQL', php: 'PHP',
+    python: 'Python', markdown: 'Markdown', xml: 'XML'
+  };
+  return map[lang] || lang;
+}
+
+/* ── Formatter ── */
+
+// Lazy plugin accessors — window.prettierPlugins is populated by the CDN scripts
+function pp(name) { return (window.prettierPlugins || {})[name] || null; }
+function plugBabel()    { return [pp('babel'), pp('estree')].filter(Boolean); }
+function plugTs()       { return [pp('typescript'), pp('estree')].filter(Boolean); }
+function plugHtml()     { return [pp('html')].filter(Boolean); }
+function plugPostcss()  { return [pp('postcss')].filter(Boolean); }
+function plugMarkdown() { return [pp('markdown')].filter(Boolean); }
+
+// GTM/template variable placeholder — replaces {{Var name}} before parsing, restores after
+async function formatSafe(code, lang) {
+  const slots = [];
+  const sanitized = code.replace(/\{\{[^}]*\}\}/g, (match) => {
+    const id = `__TPLVAR${slots.length}__`;
+    slots.push({ id, original: match });
+    return id;
+  });
+  const formatted = await format(sanitized, lang);
+  return slots.reduce((s, { id, original }) => s.replaceAll(id, original), formatted);
+}
+
+// Counts unclosed { and adds missing } so Prettier can parse incomplete snippets
+function balanceCurly(code) {
+  let depth = 0;
+  let inStr = false, strChar = '', escape = false;
+  for (const ch of code) {
+    if (escape) { escape = false; continue; }
+    if (ch === '\\' && inStr) { escape = true; continue; }
+    if (!inStr && (ch === '"' || ch === "'" || ch === '`')) { inStr = true; strChar = ch; continue; }
+    if (inStr && ch === strChar) { inStr = false; continue; }
+    if (!inStr) {
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+    }
+  }
+  return depth > 0 ? code + '}'.repeat(depth) : code;
+}
+
+async function formatJsCore(code, parser, plugins) {
+  const opts = { parser, plugins, semi: true, singleQuote: true, trailingComma: 'es5', printWidth: 100, tabWidth: 4 };
+  try {
+    return await prettier.format(code, opts);
+  } catch (_) {
+    const balanced = balanceCurly(code);
+    if (balanced !== code) {
+      try {
+        const formatted = await prettier.format(balanced, opts);
+        const extraClose = balanced.length - code.length;
+        let stripped = formatted;
+        for (let i = 0; i < extraClose; i++) {
+          const last = stripped.trimEnd();
+          if (last.endsWith('}') || last.endsWith('};')) {
+            stripped = last.replace(/\}[;]?\s*$/, '');
+          }
+        }
+        return stripped.trimEnd() + '\n';
+      } catch (_2) { /* fall through */ }
+    }
+    return js_beautify(code, { indent_size: 4, end_with_newline: true });
+  }
+}
+
+async function formatJsWithFallback(code, parser, plugins) {
+  // If code is wrapped in a <script> tag, format the inner JS and restore the tag
+  const scriptMatch = code.match(new RegExp('^(\\s*<script(?:\\s[^>]*)?>)\\n?([\\s\\S]*?)\\n?(<' + '\\/script>\\s*)$', 'i'));
+  if (scriptMatch) {
+    const [, open, inner, close] = scriptMatch;
+    const formatted = await formatJsCore(inner.trim(), parser, plugins);
+    return `${open}\n${formatted}${close}`;
+  }
+  return formatJsCore(code, parser, plugins);
+}
+
+async function format(code, lang) {
+  switch (lang) {
+    case 'javascript':
+      return await formatJsWithFallback(code, 'babel', plugBabel());
+    case 'typescript':
+      return await formatJsWithFallback(code, 'typescript', plugTs());
+    case 'html':
+      return await prettier.format(code, {
+        parser: 'html',
+        plugins: plugHtml(),
+        printWidth: 120, tabWidth: 4, htmlWhitespaceSensitivity: 'css'
+      });
+    case 'xml':
+      return await prettier.format(code, {
+        parser: 'html',
+        plugins: plugHtml(),
+        printWidth: 120, tabWidth: 4, htmlWhitespaceSensitivity: 'ignore'
+      });
+    case 'css':
+      return await prettier.format(code, {
+        parser: 'css',
+        plugins: plugPostcss(),
+        printWidth: 100, tabWidth: 4
+      });
+    case 'scss':
+      return await prettier.format(code, {
+        parser: 'scss',
+        plugins: plugPostcss(),
+        printWidth: 100, tabWidth: 4
+      });
+    case 'json':
+      return JSON.stringify(JSON.parse(code), null, 2);
+    case 'sql': {
+      const dialect = guessDialect(code);
+      return sqlFormatter.format(code, { language: dialect, tabWidth: 4, keywordCase: 'upper' });
+    }
+    case 'php':
+      return js_beautify(code, { indent_size: 4, max_preserve_newlines: 2 });
+    case 'python':
+      return formatPython(code);
+    case 'markdown':
+      return await prettier.format(code, {
+        parser: 'markdown',
+        plugins: plugMarkdown(),
+        proseWrap: 'always', printWidth: 100
+      });
+    default:
+      return code;
+  }
+}
+
+function guessDialect(sql) {
+  if (/LIMIT\s+\d+/i.test(sql)) return 'mysql';
+  if (/TOP\s+\d+/i.test(sql)) return 'tsql';
+  if (/ROWNUM\b/i.test(sql)) return 'plsql';
+  return 'sql';
+}
+
+// Basic Python formatter (indent normalization)
+function formatPython(code) {
+  const lines = code.split('\n');
+  const out = [];
+  let blankCount = 0;
+  for (const line of lines) {
+    const trimmed = line.trimEnd();
+    if (trimmed === '') {
+      blankCount++;
+      if (blankCount <= 2) out.push('');
+    } else {
+      blankCount = 0;
+      out.push(trimmed.replace(/\t/g, '    '));
+    }
+  }
+  return out.join('\n');
+}
+
+
+/* ── Core run ── */
+async function run() {
+  const code = input.value;
+  if (!code.trim()) return;
+
+  // Determine lang
+  const selectVal = langSelect.value;
+  let lang;
+  if (selectVal === 'auto') {
+    lang = detectLanguage(code);
+    detectedLang = lang;
+    isManual = false;
+  } else {
+    lang = selectVal;
+    isManual = true;
+  }
+
+  updateLangUI(lang, isManual);
+  errorBanner.style.display = 'none';
+  btnFormat.disabled = true;
+  btnFormat.textContent = '...';
+
+  try {
+    const result = await formatSafe(code, lang);
+    showOutput(result, lang);
+    setStatus('ok', 'Formattato');
+  } catch (err) {
+    showError(err.message || String(err));
+    setStatus('err', 'Errore di sintassi');
+  } finally {
+    btnFormat.disabled = false;
+    btnFormat.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="4 7 4 4 20 4"/><line x1="9" y1="4" x2="9" y2="13"/><polyline points="9 13 12 13"/><rect x="12" y="13" width="8" height="7" rx="1"/></svg> Formatta`;
+  }
+}
+
+function showOutput(code, lang) {
+  emptyState.style.display = 'none';
+  outputPre.style.display = 'block';
+
+  const hljsLang = { typescript: 'typescript', javascript: 'javascript', html: 'xml',
+                     xml: 'xml', css: 'css', scss: 'scss', json: 'json', sql: 'sql',
+                     php: 'php', python: 'python', markdown: 'markdown' }[lang] || 'plaintext';
+
+  // Use hljs.highlight() on the raw string — avoids stale state from re-highlighting
+  try {
+    const highlighted = hljs.highlight(code, { language: hljsLang, ignoreIllegals: true });
+    outputCode.innerHTML = highlighted.value;
+  } catch (_) {
+    outputCode.textContent = code;
+  }
+  outputCode.className = `language-${hljsLang} hljs`;
+  statusChars.textContent = `${code.length.toLocaleString('it')} caratteri`;
+}
+
+function showError(msg) {
+  errorBanner.textContent = msg;
+  errorBanner.style.display = 'block';
+}
+
+function updateLangUI(lang, manual) {
+  statusLang.textContent = lang ? getLangLabel(lang) : '—';
+  langDot.className = 'lang-dot ' + (manual ? 'manual' : 'auto');
+  if (!manual && lang) {
+    // Update select to show detected (without triggering change)
+    inputHint.textContent = `Rilevato: ${getLangLabel(lang)}`;
+  }
+}
+
+function setStatus(type, msg) {
+  statusMsg.className = type;
+  statusMsg.textContent = msg;
+  setTimeout(() => { statusMsg.textContent = ''; statusMsg.className = ''; }, 3000);
+}
+
+/* ── Input tracking ── */
+input.addEventListener('input', () => {
+  const len = input.value.length;
+  statusChars.textContent = `${len.toLocaleString('it')} caratteri`;
+
+  if (input.value.trim()) {
+    const lang = detectLanguage(input.value);
+    if (langSelect.value === 'auto') updateLangUI(lang, false);
+  }
+
+  // Auto-format with debounce
+  if (autoToggle.checked && input.value.trim()) {
+    clearTimeout(formatTimer);
+    formatTimer = setTimeout(run, 800);
+  }
+});
+
+input.addEventListener('paste', () => {
+  if (autoToggle.checked) {
+    clearTimeout(formatTimer);
+    formatTimer = setTimeout(run, 300);
+  }
+});
+
+// Tab key in textarea
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = input.selectionStart;
+    const end = input.selectionEnd;
+    input.value = input.value.substring(0, s) + '  ' + input.value.substring(end);
+    input.selectionStart = input.selectionEnd = s + 2;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run();
+});
+
+/* ── Controls ── */
+btnFormat.addEventListener('click', run);
+
+btnClear.addEventListener('click', () => {
+  input.value = '';
+  outputPre.style.display = 'none';
+  emptyState.style.display = 'flex';
+  errorBanner.style.display = 'none';
+  outputCode.textContent = '';
+  statusLang.textContent = '—';
+  statusChars.textContent = '0 caratteri';
+  statusMsg.textContent = '';
+  inputHint.textContent = 'Incolla il codice qui';
+  langDot.className = 'lang-dot';
+  input.focus();
+});
+
+btnCopy.addEventListener('click', () => {
+  const text = outputCode.textContent;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    btnCopy.textContent = 'Copiato!';
+    btnCopy.classList.add('copied');
+    setTimeout(() => {
+      btnCopy.textContent = 'Copia';
+      btnCopy.classList.remove('copied');
+    }, 2000);
+  });
+});
+
+langSelect.addEventListener('change', () => {
+  if (input.value.trim()) run();
+});
+</script>
+</body>
+</html>
