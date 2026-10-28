@@ -8,8 +8,8 @@
     "build": "electron-builder --mac --dir"
   },
   "devDependencies": {
-    "electron": "^34.0.0",
-    "electron-builder": "^24.13.3"
+    "electron": "^44.10.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.dowebanalytics.codebeautifier",
@@ -19,7 +19,8 @@
       "main.js"
     ],
     "mac": {
-      "category": "public.app-category.developer-tools"
+      "category": "public.app-category.developer-tools",
+      "identity": "-"
     },
     "directories": {
       "output": "dist"
